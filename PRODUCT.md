@@ -72,7 +72,7 @@ Some topics have their own document, and this guide links to it instead of repea
 | Feature | Mac | Windows | Linux | Good to know |
 | --- | :-: | :-: | :-: | --- |
 | [Setup](#setup) | ✅ | 🟡 | 🟡 | The 0.9 look still needs a try on real Windows and Linux desktops |
-| [ChatGPT](#your-ai) | ✅ | 🟡 | 🟡 | Mac and Windows get the connector installed for them. On Linux, people install Codex themselves |
+| [ChatGPT](#your-ai) | ✅ | 🟡 | 🟡 | Opensky gets the connector for people who don’t have Codex |
 | [Private AI on this computer](#your-ai) | ✅ | 🟡 | ➖ | Not measured yet on a PC without a graphics card. Linux can use [its own server](docs/local.md) |
 | [API keys and your own server](#your-ai) | ✅ | ✅ | ✅ | |
 | [Live conversation](#your-ai) | ✅ | ✅ | ✅ | Google, OpenAI and OpenRouter keys |
