@@ -417,6 +417,7 @@ test("an AI that does the same thing over and over is stopped", async () => {
   const click = (x) => ({ action: "click", x, y: 257, effect: "none" });
   const down = { action: "scroll", dy: 600, effect: "none" };
   const type = { action: "type", text: "The draft is ready.", effect: "none" };
+  const press = (text) => ({ action: "press", text, effect: "none" });
   const unsure = /can’t tell if it’s finished/;
   const loop = (plans) => (round) => plans[round % plans.length];
   for (const [plan, runs] of [
@@ -429,6 +430,11 @@ test("an AI that does the same thing over and over is stopped", async () => {
     // The same two in turns: ten rounds, then the first one a sixth time.
     [loop([[type], [click(970)]]), 10],
     [loop([[click(57), click(480)]]), 5],
+    // The same value in one cell after another.
+    [loop([[type, press("tab")]]), 12],
+    [loop([[type, press("down")]]), 12],
+    // Enter can send it, so that isn't the next cell.
+    [loop([[type, press("enter")]]), 5],
     // Reading a long page is no loop, and neither is a list of different things.
     [loop([[down]]), 20],
     [(round) => [click(40 * round)], 20],
