@@ -1232,7 +1232,7 @@ Things we know about. [The roadmap](ROADMAP.md) says what comes next, and [the o
 | The 0.9 look needs a try on real Windows and Linux desktops | [Setup](#setup) |
 | We need a result from Windows 11 with Smart App Control on | [Windows](#windows-mac-and-linux) |
 | The private AI hasn’t been measured on a PC without a graphics card | [Your AI](#your-ai) |
-| The ChatGPT connector needs a try on a computer that never had it | [Your AI](#your-ai) |
+| On Windows and Linux, the ChatGPT connector arrives on a new computer and starts. Signing in with it needs a try there | [Your AI](#your-ai) |
 | The tile you drag into System Settings stays at the bottom of the screen. It should follow the window | [Permissions](#permissions) |
 | The cursor and highlight ring from the design aren’t built. The pointer mark does both jobs | [Pointing things out](#pointing-things-out) |
 | Numbers, and finding a button by its name, don’t work on Wayland | [Numbers](#numbers) |
