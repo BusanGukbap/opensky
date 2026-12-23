@@ -482,6 +482,43 @@ test("the private model stops when it goes back and forth", async () => {
   }
 });
 
+test("the private model can press a key or scroll a few times", async () => {
+  const tab = { action: "press", text: "tab", effect: "none" };
+  const down = { action: "scroll", dy: 600, effect: "none" };
+  for (const step of [tab, down])
+    for (const [times, end] of [
+      [3, /^Done$/],
+      [5, /^Done$/],
+      [6, /can’t tell if it’s finished/],
+    ]) {
+      const { client, errors, done, actions } = onDevice([
+        { kind: "task" },
+        ...Array(times).fill({ steps: [step] }),
+        { answer: "Done" },
+      ]);
+      await client.ask("Go on");
+      assert.deepEqual(errors, []);
+      assert.deepEqual(actions, Array(Math.min(times, 5)).fill(step));
+      assert.match(done[0], end);
+    }
+});
+
+test("waiting doesn't let the private model repeat a click", async () => {
+  const add = { action: "click", x: 64, y: 252, effect: "none" };
+  const wait = { action: "wait", effect: "none" };
+  const { client, errors, done, actions } = onDevice([
+    { kind: "task" },
+    ...[add, wait, wait, add].map((step) => ({ steps: [step] })),
+  ]);
+  await client.ask("Add bananas to my cart");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    actions.map(({ action }) => action),
+    ["click", "wait", "wait"],
+  );
+  assert.match(done[0], /can’t tell if it’s finished/);
+});
+
 test("the private model may come back to a button when something else changed", async () => {
   const step = (x) => ({ action: "click", x, y: 225, effect: "none" });
   const path = [100, 500, 100, 800].map(step);

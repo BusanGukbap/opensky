@@ -123,12 +123,23 @@ const repeats = (before, now) =>
   });
 
 // It did this just now, or it goes back and forth between the same two steps.
-const stuck = (past, now) =>
-  !!past.length &&
-  (repeats(past.at(-1), now) ||
-    (past.length > 2 &&
-      repeats(past.at(-2), now) &&
-      repeats(past.at(-3), past.at(-1))));
+// The same click or text again is one too many. Pressing Tab or scrolling a few
+// times can be what somebody asked for. Waiting in between makes no difference.
+const waits = (steps) => steps.every(({ action }) => action === "wait");
+const stuck = (past, now) => {
+  const before = waits(now) ? past : past.filter((steps) => !waits(steps));
+  const most = now.some(({ action }) => /click|^(?:type|open)$/.test(action))
+    ? 1
+    : 5;
+  const last = before.slice(-most);
+  return (
+    (last.length === most && last.every((steps) => repeats(steps, now))) ||
+    (before.length > 2 &&
+      repeats(before.at(-2), now) &&
+      repeats(before.at(-3), before.at(-1)) &&
+      !repeats(before.at(-1), now))
+  );
+};
 
 // A point request can only draw a label. Never turn a guessed position into a click.
 function marker(content, text) {
