@@ -1,14 +1,18 @@
 const http = require("node:http");
 const https = require("node:https");
 const WebSocket = require("ws");
+const { isLoopback } = require("./gateway-url");
 
 // Some networks only let programs out through a proxy, and VPN programs such as
 // V2Ray often set one too. Browsers follow that setting. Node doesn't, so every
 // download and online service would fail there. Ask the system where each address
 // goes, because the setting can change while Opensky runs.
-const local = "localhost,127.0.0.1,::1";
-const onThisComputer = (host) =>
-  /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i.test(host);
+// Node wants the last one in brackets, and Codex without them.
+const local = "localhost,127.0.0.1,[::1],::1";
+// Without encryption, a proxy could read keys and screenshots. Opensky only
+// allows that for servers on this computer or its own network anyway.
+const direct = ({ protocol, hostname }) =>
+  !["https:", "wss:"].includes(protocol) || isLoopback(hostname);
 
 // The system answers in order of preference, such as "PROXY 127.0.0.1:7890; DIRECT".
 function proxyIn(answer) {
@@ -43,7 +47,7 @@ function systemProxy({
     } catch {
       return;
     }
-    if (onThisComputer(url.hostname)) return;
+    if (direct(url)) return;
     let timer;
     const late = new Promise((done) => {
       timer = setTimeout(done, limit);
@@ -58,17 +62,16 @@ function systemProxy({
   function take(next) {
     if (next === undefined || next === current) return;
     undo?.();
-    undo =
-      next && use({ http_proxy: next, https_proxy: next, no_proxy: local });
+    undo = next && use({ https_proxy: next, no_proxy: local });
     current = next;
   }
   return {
     follow: async (address) => take(await find(address)),
-    fetch: (direct) => async (input, init) => {
+    fetch: (request) => async (input, init) => {
       const next = await find(input?.url ?? input);
       // Nothing may come in between. Another address can go another way.
       take(next);
-      return direct(input, init);
+      return request(input, init);
     },
     get current() {
       return current;
@@ -98,7 +101,7 @@ class ProxiedSocket extends WebSocket {
   constructor(url, options) {
     super(
       url,
-      proxy?.current && !onThisComputer(new URL(url).hostname)
+      proxy?.current && !direct(new URL(url))
         ? { ...options, agent: https.globalAgent }
         : options,
     );
@@ -112,7 +115,7 @@ function proxyVariables(env, to = proxy?.current) {
     Object.keys(env).some((name) => /^(?:https?|all)_proxy$/i.test(name))
   )
     return {};
-  return { HTTP_PROXY: to, HTTPS_PROXY: to, NO_PROXY: local };
+  return { HTTPS_PROXY: to, NO_PROXY: local };
 }
 
 module.exports = {

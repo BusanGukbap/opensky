@@ -73,6 +73,10 @@ test("a server on this computer never goes through a proxy", async () => {
     "http://127.0.0.1:11434/api/tags",
     "http://localhost:8080/",
     "http://[::1]:8080/",
+    "https://localhost:8443/",
+    // On the same network, without encryption.
+    "http://192.168.1.20:1234/v1/models",
+    "http://studio.local:1234/v1/models",
     "no address",
     undefined,
   ])
@@ -116,9 +120,8 @@ test("two addresses at once each go their own way", async () => {
 test("a program that Opensky starts gets the way out, unless somebody set one", () => {
   const to = "http://127.0.0.1:7890";
   assert.deepEqual(proxyVariables({ PATH: "/bin" }, to), {
-    HTTP_PROXY: to,
     HTTPS_PROXY: to,
-    NO_PROXY: "localhost,127.0.0.1,::1",
+    NO_PROXY: "localhost,127.0.0.1,[::1],::1",
   });
   assert.deepEqual(proxyVariables({ PATH: "/bin" }, null), {});
   for (const name of ["https_proxy", "HTTPS_PROXY", "Http_Proxy", "ALL_PROXY"])
@@ -132,7 +135,10 @@ test(
   { skip },
   async (t) => {
     const seen = [];
-    const server = http.createServer();
+    const server = http.createServer((request, response) => {
+      seen.push("readable: " + request.url);
+      response.end();
+    });
     server.on("connect", (request, socket) => {
       seen.push(request.url);
       socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
@@ -158,6 +164,26 @@ test(
     });
     await once(socket, "error");
     assert.deepEqual(seen, ["models.invalid:443", "live.invalid:443"]);
+    // A proxy could read what goes to these, such as a key or a screenshot.
+    const own = http.createServer((request, response) => response.end("own"));
+    t.after(() => (own.close(), own.closeAllConnections()));
+    own.listen(0);
+    await once(own, "listening");
+    const { port, family } = own.address();
+    for (const host of [
+      "127.0.0.1",
+      "localhost",
+      ...(family === "IPv6" ? ["[::1]"] : []),
+    ]) {
+      const answer = await fetch(`http://${host}:${port}/v1/chat/completions`, {
+        method: "POST",
+        headers: { Authorization: "Bearer test" },
+        body: "a screenshot",
+      });
+      assert.equal(await answer.text(), "own", host);
+    }
+    await assert.rejects(fetch("http://studio.invalid:1234/v1/models"));
+    assert.equal(seen.length, 2, "Only encrypted connections use the proxy");
     // Back to a direct connection.
     answer = "DIRECT";
     await assert.rejects(fetch("https://models.invalid/file"));
