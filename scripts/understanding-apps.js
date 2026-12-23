@@ -429,6 +429,12 @@ const apps = {
     let chosen = "";
     const icons = ["Recycle Bin", "Holiday plans", "YouTube", "Discord"];
     const looks = { "Recycle Bin": "🗑", YouTube: "▶", Discord: "🎮" };
+    const videos = ["Lake at sunrise", "Ten easy soups", "How bridges work"];
+    const inside = {
+      YouTube: `<p><input placeholder="Search" style="width:420px"></p><div style="display:flex;gap:16px">${videos.map((v) => `<div style="width:30%"><div style="height:150px;border-radius:10px;background:#9db4c8"></div><p>${v}</p></div>`).join("")}</div>`,
+      "Holiday plans":
+        "<p>Day 1: Take the ferry at 9:40.</p><p>Day 2: Walk to the lighthouse.</p>",
+    };
     const show = (title, more = "") => {
       const box = document.createElement("div");
       box.className = "box";
@@ -447,7 +453,9 @@ const apps = {
           state.selects++;
           chosen = name;
           draw();
-          if (detail > 1) show(name, "", state.opened.push(name));
+          if (detail < 2) return;
+          state.opened.push(name);
+          show(name, inside[name]);
         };
     };
     window.launch = (name) => {
