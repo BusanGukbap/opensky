@@ -449,3 +449,27 @@ for (const provider of ["here", "studio", "ollama"]) {
     },
   );
 }
+
+test("a corrected plan keeps the close-up and the screen it came from", async () => {
+  const { callbacks, log } = setup();
+  const requests = [];
+  const { effect: _, ...unfinished } = click;
+  const plans = [[zoom], [unfinished], [{ ...click, effect: "send" }]];
+  const client = new CustomGateway("", callbacks, async (_url, init) => {
+    requests.push(JSON.parse(init.body));
+    return chat(plans[requests.length - 1], requests.length);
+  });
+  await client.ask("Check the small icon");
+  assert.equal(requests.length, 4);
+  assert.equal(log.zooms.length, 1, "It looks closely only once");
+  // The first screen and the one after the click. The correction needs none.
+  assert.equal(log.frames, 2);
+  assert.deepEqual(log.actions, [
+    { frame: updated, steps: [{ ...mapped, effect: "send" }] },
+  ]);
+  const before = requests[1].messages.at(-1).content;
+  const corrected = requests[2].messages.at(-1).content;
+  assert.deepEqual(corrected.slice(0, -1), before);
+  assert.match(corrected.at(-1).text, /Nothing ran.*one step/s);
+  assert.deepEqual([log.errors, log.done], [[], ["Finished"]]);
+});
