@@ -8,6 +8,7 @@ const {
   maxSteps,
   InvalidStepCount,
   LocalCommands,
+  repeats,
 } = require("./commands");
 const { View, desktopTool } = require("./zoom");
 
@@ -64,6 +65,12 @@ function requestFailure(error) {
   }
 }
 
+// Weaker models lose track and do the same thing until the rounds run out.
+// Skipping a few songs takes the same click too, so allow some.
+const mostRepeats = 5;
+const unsure =
+  "Opensky did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.";
+const leavesTraces = ({ action }) => /click|^type$/.test(action);
 // What the history says about a request that never got its answer.
 const interrupted =
   "The user interrupted this before it was finished. Some of it may be done. Continue it only if the next request is about it.";
@@ -150,6 +157,7 @@ class ChatCompletions {
       this.unfinished = { text };
       const seen = new Set();
       const view = new View(this);
+      const past = [];
       let box, correctionRound;
       for (let i = 0; i < 20; i++) {
         // A correction keeps the original screen binding and input baseline.
@@ -264,10 +272,19 @@ class ChatCompletions {
           continue;
         }
         box = next.box;
+        const steps = view.forComparison(next.steps ?? []);
+        const known = past.filter((before) => repeats(before, steps));
+        if (known.length >= mostRepeats) {
+          this.unfinished = null;
+          this.remember(text, unsure);
+          return this.done(this.tr?.(unsure) ?? unsure);
+        }
         const result = box
           ? "Read only. No input sent."
           : await view.act(next.steps);
         if (turn.signal.aborted) return;
+        // Scrolling on is no sign of trouble. One more item in the cart is.
+        if (!view.unsent && steps.some(leavesTraces)) past.push(steps);
         messages.at(-1).content.splice(1);
         messages.push(message, {
           role: "tool",
