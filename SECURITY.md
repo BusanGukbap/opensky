@@ -242,13 +242,13 @@ The updater checks the file against the SHA-512 digest in the release metadata. 
 
 Linux voice setup checks the local Whisper server at `127.0.0.1` on port 8178 or the configured `OPENSKY_WHISPER_PORT`. The health check sends no audio, follows no redirects and starts no microphone. It runs when you reach the microphone step and when you come back from the voice guide.
 
-On GNOME with Wayland, Opensky uses the desktop portal. GNOME asks first and shows an indicator while sharing is on. Stop ends the sharing session, and only a new command or voice session starts another.
+On GNOME with Wayland, Opensky uses the desktop portal. GNOME asks first and shows an indicator while sharing is on. Stop ends the sharing session, and only a new command or voice session starts another. The helper reads the one screen GNOME hands over, straight from PipeWire. If that screen goes away, sharing ends. It never moves on to another source, such as a camera.
 
 When the packaged app needs to restart on X11 from a mounted AppImage, it starts the outer AppImage directly with its original arguments, environment and the X11 switch before it exits. This happens before loading a saved session. The outer path must be absolute and the running executable must be in the AppImage directory. There is no shell, permission request or automatic fallback on launch failure.
 
 If you let GNOME remember the choice, Opensky saves the restore token in its settings folder, readable only by your user. It needs keyboard and pointer access and one usable screen. If GNOME returns only part of that access, Opensky removes the matching saved choice and waits for your next request. If the file can’t be removed, Opensky ignores it until you save a new choice or quit. Cancelling the dialog leaves your saved choice alone. GNOME can replace a valid token as you press Stop. Saving the replacement does not restart sharing.
 
-Before clicking, Opensky checks the pointer position reported by GNOME. Skipping a move when the pointer is already there never extends the lifetime of that reading.
+Before clicking, Opensky checks the pointer position reported by GNOME. Skipping a move when the pointer is already there never extends the lifetime of that reading. If GNOME says nothing, Opensky can ask it to draw the shared screen again. That sends no input, and a click still needs a confirmed position.
 
 Before a picture, Opensky hides its bar. The GNOME helper compares a few spots where the bar was, in memory, and holds the picture back until they have changed or 0.4 seconds have passed. The checks before input still compare the whole picture. Hiding the bar never starts sharing.
 

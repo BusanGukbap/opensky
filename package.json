@@ -149,7 +149,8 @@
     "afterPack": "./scripts/verify-package.js",
     "linux": {
       "asarUnpack": [
-        "app/gnome-portal.py"
+        "app/gnome-portal.py",
+        "app/pipewire.py"
       ],
       "target": [
         "AppImage",

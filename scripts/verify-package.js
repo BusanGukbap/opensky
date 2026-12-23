@@ -91,10 +91,11 @@ function verifyResources(root, electronPlatformName, cpu, projectDir) {
       throw Error("Missing application file: " + file);
   }
   if (electronPlatformName === "linux") {
-    if (!existsSync(join(root, "app.asar.unpacked", "app", "gnome-portal.py")))
-      throw Error(
-        "The GNOME desktop portal helper must be available to Python.",
-      );
+    for (const name of ["gnome-portal.py", "pipewire.py"])
+      if (!existsSync(join(root, "app.asar.unpacked", "app", name)))
+        throw Error(
+          "The GNOME desktop portal helper must be available to Python.",
+        );
     return;
   }
   // Voice must work on a computer with nothing else installed.

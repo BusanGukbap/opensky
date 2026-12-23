@@ -13,10 +13,10 @@ yay -S --needed wlrctl
 
 **On X11**, install `xdotool` instead. The optional [One window only](commands.md#keep-other-windows-private) mode needs a 100% display scale and a window visible to the X11 and AT-SPI helpers. Wayland sessions use their existing sharing controls.
 
-**On GNOME with Wayland**, install the portal dependencies if your Ubuntu installation lacks them.
+**On GNOME with Wayland**, Ubuntu usually has everything already. If yours lacks something, install the portal and its Python library, then log out and back in.
 
 ```sh
-sudo apt install python3-gi gir1.2-gst-plugins-base-1.0 gstreamer1.0-pipewire
+sudo apt install python3-gi xdg-desktop-portal-gnome
 ```
 
 For the tray icon, your desktop needs a status notifier host. To save an API key, unlock Secret Service or KWallet.
