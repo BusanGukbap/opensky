@@ -421,7 +421,11 @@ test("an AI that does the same thing over and over is stopped", async () => {
   const loop = (plans) => (round) => plans[round % plans.length];
   for (const [plan, runs] of [
     // One more bottle of milk every time, in nearly the same place.
-    [(round) => [click(57 + (round % 3))], 5],
+    [(round) => [click(57 + (round % 3))], 12],
+    // Something else came in between.
+    [(round) => [round === 2 ? type : click(57)], 6],
+    // Typing the same again and again is never what somebody wants.
+    [loop([[type]]), 5],
     // The same two in turns: ten rounds, then the first one a sixth time.
     [loop([[type], [click(970)]]), 10],
     [loop([[click(57), click(480)]]), 5],
