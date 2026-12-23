@@ -450,6 +450,52 @@ test("the private model never repeats a click, or claims that it worked", async 
   assert.match(done[0], /can’t tell if it’s finished/);
 });
 
+test("the private model looks again after every step", async () => {
+  const add = { action: "click", x: 64, y: 252, effect: "none" };
+  const { client, requests } = onDevice([
+    { kind: "task" },
+    { steps: [add] },
+    { answer: "Done" },
+  ]);
+  await client.ask("Add bananas to my cart");
+  // Its server only accepts one step, so a list can't hold the same click twice.
+  const [, steps] = requests[1].response_format.json_schema.schema.anyOf;
+  assert.equal(steps.properties.steps.maxItems, 1);
+});
+
+test("the private model stops when it goes back and forth", async () => {
+  const click = (x) => ({ action: "click", x, y: 225, effect: "none" });
+  const say = { action: "type", text: "The draft is ready.", effect: "none" };
+  for (const [one, two] of [
+    [click(938), click(905)],
+    [say, click(957)],
+  ]) {
+    const near = two.x ? { ...two, x: two.x + 9 } : two;
+    const { client, errors, done, actions } = onDevice([
+      { kind: "task" },
+      ...[one, two, one, near].map((step) => ({ steps: [step] })),
+    ]);
+    await client.ask("Make Chrome my default browser");
+    assert.deepEqual(errors, []);
+    assert.deepEqual(actions, [one, two, one]);
+    assert.match(done[0], /can’t tell if it’s finished/);
+  }
+});
+
+test("the private model may come back to a button when something else changed", async () => {
+  const step = (x) => ({ action: "click", x, y: 225, effect: "none" });
+  const path = [100, 500, 100, 800].map(step);
+  const { client, errors, done, actions } = onDevice([
+    { kind: "task" },
+    ...path.map((step) => ({ steps: [step] })),
+    { answer: "Done" },
+  ]);
+  await client.ask("Turn on both options");
+  assert.deepEqual(errors, []);
+  assert.deepEqual(actions, path);
+  assert.deepEqual(done, ["Done"]);
+});
+
 test("the private model may choose a click again that wasn't sent", async () => {
   const reply = {
     steps: [{ action: "click", x: 500, y: 500, effect: "none" }],

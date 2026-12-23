@@ -59,8 +59,10 @@ const strict = (client) => ({
       properties: {
         steps: {
           type: "array",
+          // It plans badly without seeing what its first step did, and fills a
+          // longer list with the same click.
           minItems: 1,
-          maxItems: 4,
+          maxItems: 1,
           items: {
             anyOf: [
               step(["click", "double_click", "right_click"], point),
@@ -119,6 +121,14 @@ const repeats = (before, now) =>
       Math.abs((step.y ?? 0) - (old.y ?? 0)) <= 25
     );
   });
+
+// It did this just now, or it goes back and forth between the same two steps.
+const stuck = (past, now) =>
+  !!past.length &&
+  (repeats(past.at(-1), now) ||
+    (past.length > 2 &&
+      repeats(past.at(-2), now) &&
+      repeats(past.at(-3), past.at(-1))));
 
 // A point request can only draw a label. Never turn a guessed position into a click.
 function marker(content, text) {
@@ -343,8 +353,8 @@ class LocalVision {
       let box,
         rejected = false,
         acted = false,
-        last,
         retry;
+      const past = [];
       for (let i = 0; i < 20; i++) {
         this.arm();
         this.status(dialogue ? "Thinking locally…" : "Looking…");
@@ -456,15 +466,14 @@ class LocalVision {
         // Compare full-screen coordinates, even when the model used a
         // close-up for one of the attempts. Never repeat an uncertain click.
         const comparison = this.here && view.forComparison(checked);
-        if (this.here && last && repeats(last, comparison))
+        if (this.here && stuck(past, comparison))
           return this.answer(
             text,
             "Opensky did the first part, but can’t tell if it’s finished. Check the screen, then ask for the next step.",
           );
-        last = comparison;
         const result = await view.act(checked);
         if (signal.aborted) return;
-        if (view.unsent) last = null;
+        if (!view.unsent) past.push(comparison);
         acted = true;
         if (result) messages.push({ role: "user", content: result });
       }
