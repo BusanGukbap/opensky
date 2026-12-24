@@ -79,6 +79,68 @@ test("the menu opens next to its icon and stays on that screen", () => {
     screen(0, 0, 852),
   );
   assert(above.y + size.height <= 852 - 10);
+  // Windows 11 hidden overflow icons can report an empty rect; fall back to
+  // the pointer instead of jumping to the top-left corner.
+  const overflow = beside(
+    { x: 0, y: 0, width: 0, height: 0 },
+    size,
+    screen(0, 0, 852),
+    { x: 1320, y: 780 },
+  );
+  assert.deepEqual(overflow, { x: 1180, y: 470, ...size });
+});
+
+test("Windows tray popup falls back to the click position and reapplies bounds across scales", () => {
+  const app = new EventEmitter();
+  const ipcMain = new EventEmitter();
+  const boundsCalls = [];
+  let cursor = { x: 1320, y: 780 };
+  const display = {
+    bounds: { x: 0, y: 0, width: 1440, height: 900 },
+    workArea: { x: 0, y: 0, width: 1440, height: 852 },
+  };
+  const WindowsPresence = loadPresence(
+    {
+      app,
+      ipcMain,
+      screen: {
+        getCursorScreenPoint: () => cursor,
+        getDisplayNearestPoint: () => display,
+      },
+      BrowserWindow: class extends EventEmitter {
+        webContents = Object.assign(new EventEmitter(), {
+          setWindowOpenHandler() {},
+          isLoading: () => false,
+          send() {},
+        });
+        setAlwaysOnTop() {}
+        setVisibleOnAllWorkspaces() {}
+        loadFile() {
+          return Promise.resolve();
+        }
+        setBounds(rect) {
+          boundsCalls.push(rect);
+        }
+        show() {}
+        focus() {}
+        isDestroyed = () => false;
+        isVisible = () => false;
+      },
+    },
+    "win32",
+  );
+  const presence = new WindowsPresence({
+    state: () => ({ tr, keys: [] }),
+  });
+  presence.tray = {
+    getBounds: () => ({ x: 0, y: 0, width: 0, height: 0 }),
+  };
+  presence.popup();
+  // Moving the pointer while the menu renders must not shift the anchor.
+  cursor = { x: 20, y: 20 };
+  ipcMain.emit("menu:size", { sender: presence.menu.webContents }, 300);
+  const expected = { x: 1180, y: 470, width: 250, height: 300 };
+  assert.deepEqual(boundsCalls, [expected, expected]);
 });
 function loadMenu(electron, platform) {
   const file = require.resolve("../app/presence");
