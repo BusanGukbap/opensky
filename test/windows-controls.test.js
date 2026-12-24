@@ -2,6 +2,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter, once } = require("node:events");
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { PassThrough } = require("node:stream");
 const { spawn, spawnSync } = require("node:child_process");
 const {
@@ -397,6 +399,72 @@ test(
     assert.deepEqual(ask('{"self":0,"at":{"x":1,"y":1}}\n'), [1, '"ready"']);
     assert.deepEqual(ask("not a request\n"), [1, ""]);
     assert.deepEqual(ask(""), [0, ""]);
+  },
+);
+
+test(
+  "the Windows helper reads process creation time with limited query rights",
+  { skip: process.platform !== "win32" },
+  (t) => {
+    const helperSource = fs.readFileSync(
+      require.resolve("../app/controls/windows-helper.cs"),
+      "utf8",
+    );
+    assert.doesNotMatch(helperSource, /Process\.GetProcessById|\.StartTime/);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-time-test-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const copy = path.join(dir, "opensky-controls.exe");
+    fs.copyFileSync(helper, copy);
+    const source = path.join(dir, "check.cs");
+    const exe = path.join(dir, "check.exe");
+    fs.writeFileSync(
+      source,
+      `using System;
+using System.Diagnostics;
+using System.Web.Script.Serialization;
+public class Check {
+  public static void Main() {
+    var self = Process.GetCurrentProcess();
+    long created = ActiveWindow.ProcessStartTime(self.Id);
+    bool rejected = false;
+    try { ActiveWindow.ProcessStartTime(0); } catch (InvalidOperationException) { rejected = true; }
+    Console.WriteLine(new JavaScriptSerializer().Serialize(new {
+      matches = DateTime.FromFileTime(created).Ticks == self.StartTime.Ticks,
+      positive = created > 0,
+      rejected
+    }));
+  }
+}`,
+    );
+    const root = path.join(
+      process.env.SystemRoot || "C:\\Windows",
+      "Microsoft.NET",
+      "Framework64",
+      "v4.0.30319",
+    );
+    const compiled = spawnSync(
+      path.join(root, "csc.exe"),
+      [
+        "/nologo",
+        "/out:" + exe,
+        "/reference:" + copy,
+        "/reference:" + path.join(root, "System.Web.Extensions.dll"),
+        source,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    );
+    assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
+    const ran = spawnSync(exe, [], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 15_000,
+    });
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.deepEqual(JSON.parse(ran.stdout), {
+      matches: true,
+      positive: true,
+      rejected: true,
+    });
   },
 );
 

@@ -66,6 +66,13 @@ public sealed class ActiveWindow {
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, int flags);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Pixel point);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  static extern bool GetProcessTimes(
+    IntPtr process, out long creation, out long exit, out long kernel, out long user);
+  [DllImport("kernel32.dll", SetLastError = true)]
+  static extern bool CloseHandle(IntPtr handle);
   struct Pixel { public int x, y; }
 
   public string window;
@@ -91,6 +98,22 @@ public sealed class ActiveWindow {
     }
   }
 
+  // PROCESS_QUERY_LIMITED_INFORMATION works for elevated and AppContainer
+  // processes where PROCESS_QUERY_INFORMATION fails with access denied.
+  public static long ProcessStartTime(int pid) {
+    if (pid <= 0) throw new InvalidOperationException();
+    var process = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid);
+    if (process == IntPtr.Zero) throw new InvalidOperationException();
+    try {
+      long created, exit, kernel, user;
+      if (!GetProcessTimes(process, out created, out exit, out kernel, out user))
+        throw new InvalidOperationException();
+      return created;
+    } finally {
+      CloseHandle(process);
+    }
+  }
+
   public ActiveWindow(int self) : this(self, null) {}
 
   public ActiveWindow(int self, int x, int y) : this(self, new Pixel { x = x, y = y }) {}
@@ -107,8 +130,7 @@ public sealed class ActiveWindow {
     root = AutomationElement.FromHandle(handle);
     if (root.Current.ProcessId == self || root.Current.IsPassword || root.Current.IsOffscreen)
       throw new InvalidOperationException();
-    using (var app = Process.GetProcessById(owner))
-      window = Identity(root, owner + ":" + app.StartTime.Ticks + ":" + handle);
+    window = Identity(root, owner + ":" + ProcessStartTime(owner) + ":" + handle);
     cache.Add(AutomationElement.ControlTypeProperty);
     cache.Add(AutomationElement.ProcessIdProperty);
     cache.Add(AutomationElement.IsPasswordProperty);
