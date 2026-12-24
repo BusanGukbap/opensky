@@ -1084,13 +1084,14 @@ test("local speech segmentation rejects short noises and sends a WAV after pause
 test("Fast requires an advertised tier and explicit selection", async () => {
   for (const [transport, speed, expected] of [
     [Fast, "priority", "priority"],
-    [Mock, "priority", undefined],
-    [Fast, "", undefined],
+    // Without a tier, Codex would use the one in the person's own settings.
+    [Mock, "priority", "default"],
+    [Fast, "", "default"],
   ]) {
     const { bot } = client(transport, { speed });
     await bot.ask("test");
     assert.equal(bot.server.messages.at(-1).p.serviceTierForTurn, expected);
-    assert.equal(bot.speech.pauseBlocks, expected ? 45 : 60);
+    assert.equal(bot.speech.pauseBlocks, expected === "priority" ? 45 : 60);
   }
 });
 

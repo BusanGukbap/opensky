@@ -434,7 +434,8 @@ class Subscription {
       threadId: this.threadId,
       input,
       effort: "low",
-      ...(this.tier ? { serviceTierForTurn: this.tier } : {}),
+      // Without this, Codex would use the speed in the person's own settings.
+      serviceTierForTurn: this.tier ?? "default",
     });
     if (g !== this.generation || this.closed) {
       this.abort(turn.id);
