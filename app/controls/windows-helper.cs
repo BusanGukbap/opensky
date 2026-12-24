@@ -36,8 +36,13 @@ public sealed class Place {
   public string id;
   public double x, y, width, height;
 
+  static bool Valid(double value) {
+    return !Double.IsNaN(value) && !Double.IsInfinity(value) && Math.Abs(value) <= 1000000;
+  }
+
   public static Place From(Rect box) {
-    return box.IsEmpty || box.Width < 1 || box.Height < 1 ? null :
+    return box.IsEmpty || !Valid(box.X) || !Valid(box.Y) ||
+      !Valid(box.Width) || !Valid(box.Height) || box.Width < 1 || box.Height < 1 ? null :
       new Place { x = box.X, y = box.Y, width = box.Width, height = box.Height };
   }
 }
@@ -216,10 +221,10 @@ public sealed class ActiveWindow {
   ControlInfo Read(AutomationElement element) {
     var info = element.Cached;
     string role = Role(info.ControlType);
-    var box = info.BoundingRectangle;
-    if (role == null || box.IsEmpty || box.Width < 1 || box.Height < 1) return null;
-    int x = checked((int)Math.Floor(box.X + box.Width / 2));
-    int y = checked((int)Math.Floor(box.Y + box.Height / 2));
+    var place = Place.From(info.BoundingRectangle);
+    if (role == null || place == null) return null;
+    int x = checked((int)Math.Floor(place.x + place.width / 2));
+    int y = checked((int)Math.Floor(place.y + place.height / 2));
     var hit = Hit(x, y, element);
     if (hit == null || !Automation.Compare(element, hit)) return null;
     if (role == "button" && (bool)element.GetCachedPropertyValue(AutomationElement.IsTogglePatternAvailableProperty))
@@ -230,7 +235,7 @@ public sealed class ActiveWindow {
     return new ControlInfo {
       id = Identity(element, info.ProcessId.ToString()), role = role, name = name,
       state = State(element, role),
-      x = box.X, y = box.Y, width = box.Width, height = box.Height
+      x = place.x, y = place.y, width = place.width, height = place.height
     };
   }
 
@@ -247,17 +252,34 @@ public sealed class ActiveWindow {
 
   void Visit(AutomationElement parent, int depth, bool named) {
     if (Done(named) || (!named && depth >= 32)) return;
-    var node = walker.GetFirstChild(parent, cache);
+    AutomationElement node;
+    try {
+      node = walker.GetFirstChild(parent, cache);
+    } catch (Exception) {
+      if (named) truncated = true;
+      return;
+    }
     if (depth >= 32 && node != null) { truncated = true; return; }
     while (node != null && !Done(named)) {
       remaining--;
-      if (Allowed(node)) {
-        var row = Read(node);
-        if (row != null) controls.Add(row);
-        Visit(node, depth + 1, named);
+      try {
+        if (Allowed(node)) {
+          var row = Read(node);
+          if (row != null) controls.Add(row);
+          Visit(node, depth + 1, named);
+        }
+      } catch (Exception) {
+        // One disappearing or unreadable node must not discard the rest of the
+        // window, but a named search cannot claim uniqueness after a failure.
+        if (named) truncated = true;
       }
       if (Done(named)) return;
-      node = walker.GetNextSibling(node, cache);
+      try {
+        node = walker.GetNextSibling(node, cache);
+      } catch (Exception) {
+        if (named) truncated = true;
+        return;
+      }
     }
   }
 

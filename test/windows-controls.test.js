@@ -2,6 +2,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter, once } = require("node:events");
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { PassThrough } = require("node:stream");
 const { spawn, spawnSync } = require("node:child_process");
 const {
@@ -397,6 +399,72 @@ test(
     assert.deepEqual(ask('{"self":0,"at":{"x":1,"y":1}}\n'), [1, '"ready"']);
     assert.deepEqual(ask("not a request\n"), [1, ""]);
     assert.deepEqual(ask(""), [0, ""]);
+  },
+);
+
+test(
+  "the Windows helper rejects non-finite and out-of-range UIA rectangles",
+  { skip: process.platform !== "win32" },
+  (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-helper-test-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const copy = path.join(dir, "opensky-controls.exe");
+    fs.copyFileSync(helper, copy);
+    const source = path.join(dir, "check.cs");
+    const exe = path.join(dir, "check.exe");
+    fs.writeFileSync(
+      source,
+      `using System;
+using System.Web.Script.Serialization;
+using System.Windows;
+public class Check {
+  public static void Main() {
+    var json = new JavaScriptSerializer();
+    var cases = new[] {
+      Place.From(new Rect(double.NaN, 0, 100, 50)),
+      Place.From(new Rect(double.PositiveInfinity, 0, 100, 50)),
+      Place.From(new Rect(0, double.NegativeInfinity, 100, 50)),
+      Place.From(new Rect(1e15, 0, 100, 50)),
+      Place.From(new Rect(0, 0, 1000001, 50)),
+      Place.From(new Rect(-279.5, 50, 101, 37)),
+    };
+    Console.WriteLine(json.Serialize(cases));
+  }
+}`,
+    );
+    const root = path.join(
+      process.env.SystemRoot || "C:\\Windows",
+      "Microsoft.NET",
+      "Framework64",
+      "v4.0.30319",
+    );
+    const compiled = spawnSync(
+      path.join(root, "csc.exe"),
+      [
+        "/nologo",
+        "/out:" + exe,
+        "/reference:" + copy,
+        "/reference:" + path.join(root, "WPF", "WindowsBase.dll"),
+        "/reference:" + path.join(root, "System.Web.Extensions.dll"),
+        source,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    );
+    assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
+    const ran = spawnSync(exe, [], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 15_000,
+    });
+    assert.equal(ran.status, 0, ran.stderr);
+    assert.deepEqual(JSON.parse(ran.stdout), [
+      null,
+      null,
+      null,
+      null,
+      null,
+      { id: null, x: -279.5, y: 50, width: 101, height: 37 },
+    ]);
   },
 );
 
