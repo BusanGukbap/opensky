@@ -2,6 +2,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter, once } = require("node:events");
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { PassThrough } = require("node:stream");
 const { spawn, spawnSync } = require("node:child_process");
 const {
@@ -397,6 +399,86 @@ test(
     assert.deepEqual(ask('{"self":0,"at":{"x":1,"y":1}}\n'), [1, '"ready"']);
     assert.deepEqual(ask("not a request\n"), [1, ""]);
     assert.deepEqual(ask(""), [0, ""]);
+  },
+);
+
+test(
+  "the Windows helper reports DWM visible bounds for non-maximized windows",
+  { skip: process.platform !== "win32" },
+  (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-dwm-test-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const copy = path.join(dir, "opensky-controls.exe");
+    fs.copyFileSync(helper, copy);
+    const source = path.join(dir, "check.cs");
+    const exe = path.join(dir, "check.exe");
+    fs.writeFileSync(
+      source,
+      `using System;
+using System.Runtime.InteropServices;
+using System.Web.Script.Serialization;
+public class Check {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  static extern IntPtr CreateWindowEx(int ex, string cls, string title, int style,
+    int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr lp);
+  [DllImport("user32.dll")]
+  static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+  public static void Main() {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));
+    var h = CreateWindowEx(0x08080080, "STATIC", "test", 0x00CF0000,
+      100, 100, 400, 300, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+    try {
+      SetLayeredWindowAttributes(h, 0, 0, 2);
+      ShowWindow(h, 4);
+      Place outer, visible;
+      bool ok = ActiveWindow.VisibleBounds(h, out outer, out visible);
+      Console.WriteLine(new JavaScriptSerializer().Serialize(new {
+        zoomed = IsZoomed(h), ok, outer, visible
+      }));
+    } finally {
+      if (h != IntPtr.Zero) DestroyWindow(h);
+    }
+  }
+}`,
+    );
+    const root = path.join(
+      process.env.SystemRoot || "C:\\Windows",
+      "Microsoft.NET",
+      "Framework64",
+      "v4.0.30319",
+    );
+    const compiled = spawnSync(
+      path.join(root, "csc.exe"),
+      [
+        "/nologo",
+        "/out:" + exe,
+        "/reference:" + copy,
+        "/reference:" + path.join(root, "System.Web.Extensions.dll"),
+        source,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    );
+    assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
+    const ran = spawnSync(exe, [], {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 15_000,
+    });
+    assert.equal(ran.status, 0, ran.stderr);
+    const { zoomed, ok, outer, visible } = JSON.parse(ran.stdout);
+    assert.equal(zoomed, false);
+    assert.equal(ok, true);
+    assert.ok(outer && visible && visible.width > 0 && visible.height > 0);
+    assert.ok(
+      visible.x >= outer.x &&
+        visible.y >= outer.y &&
+        visible.x + visible.width <= outer.x + outer.width &&
+        visible.y + visible.height <= outer.y + outer.height,
+    );
   },
 );
 

@@ -53,7 +53,6 @@ public sealed class ActiveWindow {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
-  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr window);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out WindowRect rect);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(
     IntPtr window, int attribute, out WindowRect rect, int size);
@@ -129,6 +128,20 @@ public sealed class ActiveWindow {
       IsWindowVisible(handle) && IsWindowEnabled(handle) && !IsIconic(handle);
   }
 
+  public static bool VisibleBounds(IntPtr window, out Place outer, out Place visible) {
+    WindowRect raw, extended;
+    if (GetWindowRect(window, out raw) &&
+        DwmGetWindowAttribute(window, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */,
+          out extended, Marshal.SizeOf(typeof(WindowRect))) == 0) {
+      outer = raw.Box();
+      visible = extended.Box();
+      return true;
+    }
+    outer = null;
+    visible = null;
+    return false;
+  }
+
   // Which control gets the keys. Only an opaque ID and a place. Its name, kind
   // and text are never asked for.
   public static FocusInfo Focus(int self) {
@@ -149,14 +162,12 @@ public sealed class ActiveWindow {
     } catch (Exception) {
       info.field = null;
     }
-    // GetWindowRect includes invisible resize borders on maximized windows.
-    // DWM reports the visible frame in the same physical screen coordinates.
-    WindowRect outer, visible;
-    if (IsZoomed(view.handle) && GetWindowRect(view.handle, out outer) &&
-        DwmGetWindowAttribute(view.handle, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */,
-          out visible, Marshal.SizeOf(typeof(WindowRect))) == 0) {
-      info.outer = outer.Box();
-      info.visible = visible.Box();
+    // GetWindowRect includes invisible resize borders on normal, snapped and
+    // maximized windows. DWM reports the visible frame in physical pixels.
+    Place outer, visible;
+    if (VisibleBounds(view.handle, out outer, out visible)) {
+      info.outer = outer;
+      info.visible = visible;
     }
     return view.Active() ? info : null;
   }
