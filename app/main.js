@@ -392,6 +392,21 @@ async function identifyWindow() {
   if (!linux) return frontNow()?.toString();
   return (await guard.access.focus())?.window;
 }
+async function intendedWindow(signal) {
+  if (!windows) return identifyWindow();
+  // On Windows the UI Automation token includes process start time.
+  // Warm a closed helper while verifying the same handle stays in front.
+  const before = await identifyWindow();
+  if (!before) return null;
+  const starting = guard.access.warm?.(signal);
+  if (starting && !(await starting)) return null;
+  if (signal.aborted || bar.isDestroyed() || bar.isFocused()) return null;
+  if ((await identifyWindow()) !== before) return null;
+  const focused = await guard.access.focus();
+  if (signal.aborted || bar.isDestroyed() || bar.isFocused()) return null;
+  if (!focused?.window || (await identifyWindow()) !== before) return null;
+  return focused.window;
+}
 async function foregroundWindow() {
   try {
     if (!windowSupported || bar?.isFocused()) return null;
@@ -1418,8 +1433,10 @@ function choose(id) {
 }
 // Opening the bar starts listening. Coming back to one that was only out of
 // the way, or opening it for something else, doesn't.
+let showing = 0;
 async function show({ listen = true } = {}) {
   if (!bar || bar.isDestroyed()) return;
+  const openToken = ++showing;
   const opened =
     listen && !bar.isVisible() && !visibility?.parked && !setup?.active;
   const away = !bar.isVisible() && !visibility?.parked;
@@ -1429,27 +1446,21 @@ async function show({ listen = true } = {}) {
     candidate = undefined;
     if (windowOnly.active && windowSupported && !busy) {
       const token = epoch;
-      // On Windows the UI Automation token includes process start time.
-      // A recycled handle alone cannot authorize a new selection.
-      const intended = await (
-        process.platform === "win32"
-          ? Promise.resolve(guard.access.focus()).then((focus) => focus?.window)
-          : identifyWindow()
-      ).catch(() => null);
-      if (bar.isDestroyed() || token !== epoch) return;
+      const intended = await intendedWindow(guard.signal).catch(() => null);
+      if (bar.isDestroyed() || token !== epoch || openToken !== showing) return;
       candidate = intended;
     }
     if (waylandOnly) {
       if (busy) stop();
       const { signal } = guard;
       const target = await wayland.target(signal).catch((error) => ({ error }));
-      if (signal.aborted || bar.isDestroyed()) return;
+      if (signal.aborted || bar.isDestroyed() || openToken !== showing) return;
       previous = target;
     } else noteWindow();
   }
   // With one display there's nothing to find out, so it shows at once.
   if (away && manyScreens && workScreen.all().length > 1) await bringBar();
-  if (bar.isDestroyed()) return;
+  if (bar.isDestroyed() || openToken !== showing) return;
   // Hyprland gives the keyboard to a window that appears, not to one that asks.
   if (driver.hypr && bar.isVisible() && !bar.isFocused()) bar.hide();
   bar.show();
@@ -3820,8 +3831,11 @@ async function computerCommand(task) {
   watchEscape();
   ui("busy", true);
   try {
+    const starting = windows && guard.access.warm?.(guard.signal);
     await release();
     await rested();
+    if (token !== epoch) return;
+    if (starting && !(await starting)) throw Error(lostWindow);
     if (token !== epoch) return;
     await windowOnly.select(intended);
     if (token === epoch) finish(tr("Using this window only."), "note");
@@ -3985,6 +3999,9 @@ async function run(input, command) {
     if (token !== epoch) return;
     if (windowOnly.active) {
       await rested();
+      if (token !== epoch) return;
+      const starting = windows && guard.access.warm?.(guard.signal);
+      if (starting && !(await starting)) throw Error(lostWindow);
       if (token !== epoch) return;
       await windowOnly.verify();
       if (token !== epoch) return;

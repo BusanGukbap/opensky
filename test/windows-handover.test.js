@@ -153,6 +153,9 @@ function desktop(t, { locale = "en", gap = 8, access } = {}) {
         },
       },
       ipcMain,
+      desktopCapturer: {
+        getSources: async () => state.sources ?? [],
+      },
       globalShortcut: {
         register() {},
         unregister() {},
@@ -334,6 +337,10 @@ function desktop(t, { locale = "en", gap = 8, access } = {}) {
           return connect();
         },
         open: () => show({ listen: false }),
+        oneWindow: (on) => {
+          config.oneWindow = on;
+        },
+        pin: () => windowOnly.pin,
         typing: () => ipcMain.listeners("warm")[0]({}),
         barFocused: () => barFocused(),
         barTyped: (input) => barTyped(input),
@@ -2482,5 +2489,114 @@ test("a pause reads the same in every language", async (t) => {
     assert.equal(notice.title, translate(locale, "Paused"));
     assert.equal(notice.right.act, "carry");
     assert.doesNotMatch(notice.text, /target|Ask again/);
+  }
+});
+
+test("One window only on Windows warms the focus reader to select and verify a window", async (t) => {
+  const desk = extended(t, 1);
+  Object.assign(desk.bar, {
+    show() {},
+    focus() {
+      desk.barFocused = true;
+    },
+  });
+  const hwnd = 658198n;
+  const token = "a".repeat(64);
+  const frame = { x: 0, y: 0, width: 1200, height: 800 };
+  desk.api.oneWindow(true);
+  desk.api.stop();
+  desk.front = hwnd;
+  desk.barFocused = false;
+  desk.focused = () => ({ window: token, frame });
+  desk.sources = [{ id: "window:658198:0", name: "Notes" }];
+
+  // The helper was closed when One window only was turned on; opening the bar
+  // with the shortcut must warm it to capture the candidate window token.
+  await desk.api.open();
+  desk.front = "bar";
+  desk.barFocused = true;
+  // Typing "use this window" calls stop() before selecting; it must warm the
+  // reader again instead of failing with a cold focus lookup.
+  await desk.api.command("use this window");
+  assert.deepEqual(desk.ended.at(-1), {
+    kind: "note",
+    text: "Using this window only.",
+  });
+  assert.equal(desk.api.pin()?.id, "658198");
+  assert.equal(desk.api.pin()?.token, token);
+
+  // If the helper later closes while idle, a subsequent request warms it again
+  // and verifies the pinned window before sending input.
+  desk.children.at(-1).kill();
+  desk.children.at(-1).emit("close", 0);
+  desk.front = "bar";
+  desk.barFocused = true;
+  desk.ended.length = 0;
+  await submit(desk, "press enter");
+  assert.deepEqual(desk.sent, [[hwnd, "enter"]]);
+  assert.deepEqual(ends(desk), ["done"]);
+});
+
+test("One window only on Windows refuses selection if focus changes or Stop runs during warmup", async (t) => {
+  // Focus changing while show() warms the reader must never authorize the new window.
+  {
+    const desk = extended(t, 1);
+    Object.assign(desk.bar, {
+      show() {},
+      focus() {
+        desk.barFocused = true;
+      },
+    });
+    const frame = { x: 0, y: 0, width: 1200, height: 800 };
+    desk.api.oneWindow(true);
+    desk.api.stop();
+    desk.front = 658198n;
+    desk.barFocused = false;
+    desk.focused = () => ({
+      window: desk.front === 658198n ? "a".repeat(64) : "b".repeat(64),
+      frame,
+    });
+    desk.sources = [
+      { id: "window:658198:0", name: "Notes" },
+      { id: "window:999999:0", name: "Private" },
+    ];
+    desk.onStartup = () => {
+      desk.front = 999999n;
+    };
+    await desk.api.open();
+    desk.front = "bar";
+    desk.barFocused = true;
+    await desk.api.command("use this window");
+    assert.equal(desk.api.pin(), null);
+    assert.match(desk.ended.at(-1).text, /use this window/);
+  }
+  // Stop during "use this window" warmup must cancel selection and leave no pin.
+  {
+    const desk = extended(t, 1);
+    Object.assign(desk.bar, {
+      show() {},
+      focus() {
+        desk.barFocused = true;
+      },
+    });
+    const frame = { x: 0, y: 0, width: 1200, height: 800 };
+    desk.api.oneWindow(true);
+    desk.api.stop();
+    desk.front = 658198n;
+    desk.barFocused = false;
+    desk.focused = () => ({ window: "a".repeat(64), frame });
+    desk.sources = [{ id: "window:658198:0", name: "Notes" }];
+    await desk.api.open();
+    desk.front = "bar";
+    desk.barFocused = true;
+    let stopped = false;
+    desk.onStartup = () => {
+      stopped = true;
+      desk.api.stop();
+    };
+    await desk.api.command("use this window");
+    assert.equal(stopped, true);
+    assert.equal(desk.api.pin(), null);
+    assert.equal(desk.children.at(-1).killed, true);
   }
 });
