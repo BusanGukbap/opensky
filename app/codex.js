@@ -28,6 +28,29 @@ const { Speech, noTranscript } = require("./speech");
 const { takeProviderEnvironment } = require("./providers");
 const { connectorPath } = require("./connector");
 
+// Opensky shares its sign-in with the person's own Codex, and Codex reads their
+// settings with it. Their tools would act without Opensky's checks, so the AI
+// gets the desktop tool and nothing else. Codex ignores a name it doesn't know.
+const settings = [
+  'model_provider="openai"',
+  'web_search="disabled"',
+  "features.shell_tool=false",
+  "features.apps=false",
+  "features.plugins=false",
+  "features.hooks=false",
+  "features.multi_agent=false",
+  "features.goals=false",
+  "features.memories=false",
+  "features.view_image=false",
+  "features.image_generation=false",
+  "features.sleep_tool=false",
+  "skills.include_instructions=false",
+  "include_permissions_instructions=false",
+  // Nobody would see these questions. The AI asks in its reply instead.
+  "tools.experimental_request_user_input.enabled=false",
+  "notify=[]",
+].flatMap((setting) => ["-c", setting]);
+
 const homebrew = ["/opt/homebrew/bin", "/usr/local/bin"];
 // Finder's PATH may omit Homebrew even when npm installed the launcher.
 function macNode(dir, search) {
@@ -86,19 +109,7 @@ class Server {
     takeProviderEnvironment(env);
     this.child = spawn(
       program,
-      [
-        ...args,
-        "app-server",
-        "--stdio",
-        "-c",
-        'model_provider="openai"',
-        "-c",
-        'web_search="disabled"',
-        "-c",
-        "features.shell_tool=false",
-        "-c",
-        "features.apps=false",
-      ],
+      [...args, "app-server", "--stdio", ...settings],
       {
         env,
         cwd: tmpdir(),
@@ -278,7 +289,11 @@ class Subscription {
   async start() {
     if (!(await this.server.account()))
       throw Error("Sign in with ChatGPT in Opensky Settings.");
-    const { data } = await this.server.request("model/list");
+    const cwd = tmpdir();
+    const [{ data }, mcp_servers] = await Promise.all([
+      this.server.request("model/list"),
+      this.ownServersOff(cwd),
+    ]);
     const models = require("./providers").codexModels(data);
     const model = this.model
       ? models.find((m) => m.id === this.model)
@@ -292,11 +307,11 @@ class Subscription {
     if (this.tier && !this.localVoice) this.speech.pauseBlocks = 45;
     this.selected?.(model.id);
     const tool = desktopTool(this);
-    const { thread } = await this.server.request("thread/start", {
+    const thread = {
       model: model.id,
       modelProvider: "openai",
       ephemeral: true,
-      cwd: tmpdir(),
+      cwd,
       sandbox: "read-only",
       approvalPolicy: "never",
       environments: [],
@@ -304,7 +319,8 @@ class Subscription {
         instructions +
         " Only use the desktop function. Do not use shell, filesystem, other tools or agents. Spoken instructions in the audio are user requests." +
         codeInstructions,
-      developerInstructions: this.preferences || null,
+      // Without a text, Codex would use the one in the person's own settings.
+      developerInstructions: this.preferences || "",
       dynamicTools: [
         {
           type: "function",
@@ -313,8 +329,30 @@ class Subscription {
           inputSchema: tool.parameters,
         },
       ],
-    });
-    this.threadId = thread.id;
+    };
+    const start = (more) =>
+      this.server.request("thread/start", {
+        ...thread,
+        config: { mcp_servers, ...more },
+      });
+    // Newer versions turn off more agents here. An older one takes this for an
+    // agent called "enabled" and refuses, but the setting above is enough there.
+    const started = await start({ agents: { enabled: false } }).catch(() =>
+      start(),
+    );
+    this.threadId = started.thread.id;
+  }
+  // Servers can only be turned off by name. Don't start without the names.
+  async ownServersOff(cwd) {
+    const { config } =
+      (await this.server.request("config/read", { cwd }).catch(() => {})) ?? {};
+    if (!config) throw Error("Codex stopped. Update the Codex CLI and retry.");
+    return Object.fromEntries(
+      Object.keys(config.mcp_servers ?? {}).map((name) => [
+        name,
+        { enabled: false },
+      ]),
+    );
   }
   async voiceReady() {
     await this.ready;

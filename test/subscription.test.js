@@ -12,6 +12,7 @@ class Mock {
     return true;
   }
   async request(method, p) {
+    if (method === "config/read") return { config: {} };
     this.messages.push({ method, p });
     if (method === "model/list")
       return { data: [{ model: "mock", inputModalities: ["audio", "image"] }] };
@@ -83,6 +84,74 @@ function catalog(data) {
     }
   };
 }
+test("the person's own Codex servers and instructions stay out of Opensky", async () => {
+  const mcp_servers = { notes: { command: "notes" }, "with.dot": {} };
+  let asked;
+  const { bot } = client(
+    class extends Mock {
+      async request(method, p) {
+        if (method !== "config/read") return super.request(method, p);
+        asked = p;
+        return { config: { mcp_servers } };
+      }
+    },
+  );
+  await bot.ready;
+  const { p } = bot.server.messages.find((m) => m.method === "thread/start");
+  // The same folder, so both see the same settings.
+  assert.equal(asked.cwd, p.cwd);
+  assert.deepEqual(p.config, {
+    agents: { enabled: false },
+    mcp_servers: { notes: { enabled: false }, "with.dot": { enabled: false } },
+  });
+  // null would bring back the ones in their settings.
+  assert.equal(p.developerInstructions, "");
+  bot.close();
+});
+test("an older Codex starts without the setting it doesn't know", async () => {
+  const { bot } = client(
+    class extends Mock {
+      async request(method, p) {
+        const result = await super.request(method, p);
+        if (method === "thread/start" && p.config.agents)
+          throw Error("invalid type: boolean `false`");
+        return result;
+      }
+    },
+  );
+  await bot.ready;
+  const starts = bot.server.messages.filter((m) => m.method === "thread/start");
+  assert.deepEqual(
+    starts.map(({ p }) => p.config),
+    [{ agents: { enabled: false }, mcp_servers: {} }, { mcp_servers: {} }],
+  );
+  assert.deepEqual(
+    { ...starts[0].p, config: 0 },
+    { ...starts[1].p, config: 0 },
+  );
+  assert.equal(bot.threadId, "test");
+  bot.close();
+});
+test("ChatGPT doesn't start while the person's own servers are unknown", async () => {
+  for (const reply of [
+    async () => undefined,
+    async () => {
+      throw Error("Unknown method");
+    },
+  ]) {
+    const { bot, events } = client(
+      class extends Mock {
+        request(method, p) {
+          return method === "config/read" ? reply() : super.request(method, p);
+        }
+      },
+    );
+    await assert.rejects(bot.ask("hello"), /Update the Codex CLI/);
+    assert(!bot.server.messages.some((m) => m.method === "thread/start"));
+    assert(!events.includes("frame"));
+    assert(bot.closed);
+  }
+});
 test("a malformed ChatGPT entry cannot hide a usable vision model", async () => {
   const vision = { model: "vision", inputModalities: ["image"] };
   for (const [serviceTiers, expected] of [
