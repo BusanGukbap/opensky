@@ -262,7 +262,9 @@ const packagedPrograms = (name) =>
       );
 function packagedWhisper() {
   if (linux || process.env.OPENSKY_WHISPER_PORT) return;
-  const server = new WhisperServer(packagedPrograms("whisper"));
+  const server = new WhisperServer(packagedPrograms("whisper"), {
+    translated: windows && app.runningUnderARM64Translation,
+  });
   server.incomplete = !server.available();
   // From source, people may not have built it. An installed app always has it.
   if (server.incomplete && !app.isPackaged) return;
@@ -4183,6 +4185,7 @@ else
       trustSystem();
       onDevice = new OnDevice({
         programs: packagedPrograms("llama"),
+        translated: windows && app.runningUnderARM64Translation,
         folder: path.join(app.getPath("userData"), "models"),
         changed: (state) => setup?.send("onDevice", state),
       });

@@ -4,7 +4,8 @@ const { EventEmitter } = require("node:events");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { WhisperServer, files } = require("../app/whisper");
+const { WhisperServer, files, programs } = require("../app/whisper");
+const { ModelServer } = require("../app/on-device");
 const LocalVision = require("../app/local-vision");
 const {
   ready,
@@ -146,6 +147,51 @@ test("a processor without AVX moves to the compatible build and stays there", as
   launched.at(-1).emit("exit", 1);
   await server.start();
   assert.equal(launched.at(-1).program, "whisper-server-compat.exe");
+});
+
+test("Windows on ARM uses its own program and falls back to the x64 ones", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opensky-arm-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const own = "whisper-server-arm64.exe";
+  const x64 = programs("win32", "x64");
+  const list = (options) =>
+    new WhisperServer(dir, { platform: "win32", arch: "x64", ...options })
+      .programs;
+  // A build from source can come without it.
+  assert.deepEqual(list({ translated: true }), x64);
+  fs.writeFileSync(path.join(dir, own), "");
+  assert.deepEqual(list({}), x64);
+  assert.deepEqual(list({ translated: true }), [own, ...x64]);
+  assert.deepEqual(
+    new ModelServer(dir, dir, { platform: "win32", translated: true }).programs,
+    ["llama-server.exe"],
+  );
+  fs.writeFileSync(path.join(dir, "llama-server-arm64.exe"), "");
+  assert.deepEqual(
+    new ModelServer(dir, dir, { platform: "win32", translated: true }).programs,
+    ["llama-server-arm64.exe", "llama-server.exe"],
+  );
+  const { server, launched } = fixture({
+    list: list({ translated: true }),
+    launched: (child) => {
+      if (child.program === own)
+        setImmediate(() => child.emit("exit", 0xc000001d));
+    },
+    request: async (url, options) => {
+      if (launched.at(-1).program === own)
+        return new Promise((_, reject) =>
+          options.signal.addEventListener("abort", () =>
+            reject(options.signal.reason),
+          ),
+        );
+      return healthy(url);
+    },
+  });
+  await server.start();
+  assert.deepEqual(
+    launched.map((c) => c.program),
+    [own, "whisper-server.exe"],
+  );
 });
 
 test("a connection lost just before the crash still picks the compatible build", async () => {
