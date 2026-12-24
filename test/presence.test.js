@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { readFileSync } = require("node:fs");
 const { createRequire } = require("node:module");
+const os = require("node:os");
 const path = require("node:path");
 const { compileFunction } = require("node:vm");
 const { Presence, entries, beside } = loadMenu({}, process.platform);
@@ -350,4 +351,226 @@ test("the hidden window behind the Windows taskbar button lets Opensky quit", ()
   app.emit("before-quit");
   assert.equal(close(), false);
   assert.deepEqual(chosen, ["quit"]);
+});
+
+test("clicking the tray or taskbar before setup finishes returns to setup instead of opening the bar", async (t) => {
+  const app = Object.assign(new EventEmitter(), {
+    isPackaged: false,
+    getVersion: () => "0.9.12",
+    getAppPath: () => path.join(os.tmpdir(), "opensky-test-app"),
+    getPath: () => path.join(os.tmpdir(), "opensky-test-presence-setup"),
+    getPreferredSystemLanguages: () => ["en-US"],
+    getLocale: () => "en-US",
+    requestSingleInstanceLock: () => true,
+    whenReady: () => Promise.resolve(),
+    setUserTasks() {},
+    quit() {},
+  });
+  const ipcMain = Object.assign(new EventEmitter(), { handle() {} });
+  const screen = Object.assign(new EventEmitter(), {
+    getPrimaryDisplay: () => ({
+      id: 1,
+      bounds: { x: 0, y: 0, width: 1440, height: 900 },
+      workArea: { x: 0, y: 0, width: 1440, height: 852 },
+    }),
+    getAllDisplays: () => [screen.getPrimaryDisplay()],
+  });
+  const windows = [];
+  const trays = [];
+  class Window extends EventEmitter {
+    constructor(options) {
+      super();
+      this.options = options;
+      this.visible = false;
+      this.focused = false;
+      this.shows = 0;
+      this.webContents = Object.assign(new EventEmitter(), {
+        mainFrame: {},
+        setWindowOpenHandler() {},
+        send() {},
+        isDestroyed: () => false,
+      });
+      windows.push(this);
+    }
+    setAlwaysOnTop() {}
+    setVisibleOnAllWorkspaces() {}
+    setIgnoreMouseEvents() {}
+    setContentProtection() {}
+    setOpacity() {}
+    setBounds() {}
+    getBounds = () => ({ x: 600, y: 12, width: 240, height: 42 });
+    getNativeWindowHandle = () => Buffer.alloc(8);
+    minimize() {}
+    loadFile(file) {
+      this.file = file;
+      return Promise.resolve();
+    }
+    show() {
+      this.visible = true;
+      this.shows++;
+    }
+    focus() {
+      this.focused = true;
+    }
+    hide() {
+      this.visible = false;
+      this.focused = false;
+    }
+    isDestroyed = () => false;
+    isVisible = () => this.visible;
+    isFocused = () => this.focused;
+  }
+  const electron = {
+    app,
+    ipcMain,
+    screen,
+    BrowserWindow: Window,
+    globalShortcut: {
+      register: () => true,
+      unregister() {},
+      unregisterAll() {},
+      isRegistered: () => false,
+    },
+    desktopCapturer: {},
+    session: {
+      defaultSession: { setDisplayMediaRequestHandler() {} },
+    },
+    systemPreferences: {},
+    safeStorage: { isEncryptionAvailable: () => false },
+    clipboard: {},
+    ClipboardItem: class {},
+    nativeImage: {
+      createFromPath: () => ({ resize: () => ({}), isEmpty: () => false }),
+    },
+    powerMonitor: new EventEmitter(),
+    shell: {},
+    Tray: class extends EventEmitter {
+      constructor() {
+        super();
+        trays.push(this);
+      }
+      setToolTip() {}
+      destroy() {}
+    },
+    Menu: { buildFromTemplate: (items) => items },
+  };
+  const WindowsPresence = loadPresence(electron, "win32");
+  const setupEvents = [];
+  let setup;
+  const mocks = {
+    electron,
+    "./presence": { Presence: WindowsPresence },
+    "./native": {
+      active: () => null,
+      passing: () => false,
+      standing: () => false,
+      leftOut: () => true,
+      steady: async () => {},
+    },
+    "./visibility": {
+      ...require("../app/visibility"),
+      Visibility: class {
+        showOnReady() {}
+      },
+      everywhere() {},
+      onTop() {},
+      trueFocus() {},
+      watchActiveWindow: () => () => {},
+    },
+    "./login": {
+      Login: class {
+        launchedAtLogin = () => false;
+        repair() {}
+        status = () => ({ available: false, enabled: false });
+      },
+    },
+    "./updates": {
+      Updates: class {
+        schedule() {}
+        close() {}
+        installs = () => false;
+      },
+    },
+    "./hotkey": {
+      ...require("../app/hotkey"),
+      Hotkey: class {
+        start = async () => "Ctrl+Space";
+      },
+    },
+    "./on-device": {
+      OnDevice: class {
+        close() {}
+      },
+    },
+    "./trust": { trustSystem() {} },
+    "./setup-window": {
+      Setup: class {
+        constructor() {
+          this.active = false;
+          setup = this;
+        }
+        open(step) {
+          this.active = true;
+          setupEvents.push(["open", step]);
+        }
+        returnToWindow() {
+          setupEvents.push(["return"]);
+        }
+        send() {}
+        close() {}
+      },
+    },
+    "./controls/platform": {
+      platformAccess: () => ({ close() {}, warm() {} }),
+    },
+    "./codex": {
+      Subscription: class {},
+      Server: class {},
+      useConnectorFolder() {},
+    },
+  };
+  const mainFile = require.resolve("../app/main");
+  const load = createRequire(mainFile);
+  const boot = compileFunction(
+    readFileSync(mainFile, "utf8") +
+      "\nreturn { setConfig: (next) => Object.assign(config, next) };",
+    ["require", "process", "__dirname"],
+    { filename: mainFile },
+  );
+  const { setConfig } = boot(
+    (name) => mocks[name] ?? load(name),
+    {
+      ...process,
+      platform: "win32",
+      env: {},
+      argv: [],
+    },
+    path.dirname(mainFile),
+  );
+  t.after(() => app.emit("will-quit"));
+  // Wait for app.whenReady().then(...) to finish wiring Presence and Setup.
+  await new Promise((resolve) => setImmediate(resolve));
+  const bar = windows.find((w) => w.file?.endsWith("bar.html"));
+  const anchor = windows.find((w) => w.options?.title === "Opensky");
+  const [tray] = trays;
+  assert.ok(bar && anchor && tray && setup);
+
+  // While setup is closed and unfinished, tray click reopens the saved step.
+  setConfig({ onboarded: false, setupStep: "ai" });
+  tray.emit("click");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(bar.shows, 0);
+  assert.deepEqual(setupEvents, [["open", "ai"]]);
+
+  // While setup is already open, taskbar click returns to setup, not the bar.
+  anchor.emit("restore");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(bar.shows, 0);
+  assert.deepEqual(setupEvents, [["open", "ai"], ["return"]]);
+
+  // After onboarding finishes, clicking the tray opens the bar as expected.
+  setConfig({ onboarded: true });
+  tray.emit("click");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(bar.shows, 1);
 });
