@@ -13,6 +13,36 @@ test("Korean regional variants select Korean and unsupported UI locales fall bac
   assert.equal(translate("ko", "External diagnostic"), "External diagnostic");
 });
 
+test("Korean setup translates server and key errors without changing the examples", () => {
+  const { normalizeBaseUrl } = require("../app/gateway-url");
+  const { defaults, saveConfig } = require("../app/providers");
+  // Setup passes the validator's message to tr() at runtime.
+  function check(run, example) {
+    assert.throws(run, ({ message }) => {
+      const shown = translate("ko", message);
+      assert.match(shown, /[가-힣]/, message);
+      assert.ok(shown.includes(example), shown);
+      return true;
+    });
+  }
+  const base = "https://gateway.example.com/v1";
+  check(() => normalizeBaseUrl(base + "?sample=1"), base);
+  check(() => normalizeBaseUrl("http://gateway.example.com"), "https://");
+  const path = "/chat/completions";
+  check(() => normalizeBaseUrl(base + path + path), path);
+  for (const [provider, key, example] of [
+    ["openrouter", "sample", "sk-or-"],
+    ["openai", "sk-or-sample", "OpenRouter"],
+    ["deepseek", "sk-proj-sample", "OpenAI"],
+    ["openai", "AIza-sample", "Google"],
+    ["openai", "vck_sample", "Vercel AI Gateway"],
+    ["google", "sk-sample", "Google AI Studio"],
+  ]) {
+    const prefs = { provider, model: defaults[provider], key, preferences: "" };
+    check(() => saveConfig({}, prefs, {}, {}), example);
+  }
+});
+
 test("Chinese UI honors the script before the region and survives a second lookup", () => {
   for (const locale of [
     "zh",

@@ -143,6 +143,12 @@ const korean = {
   "Opensky works out who it’s from and suggests a model. You’ll find more in Settings.":
     "Opensky가 발급처를 확인하고 모델을 추천합니다. 설정에서 더 많은 모델을 볼 수 있습니다.",
   "Server address": "서버 주소",
+  "Enter a base URL like https://gateway.example.com/v1 without credentials, a query or a fragment.":
+    "https://gateway.example.com/v1 같은 기본 주소를 입력하세요. 로그인 정보와 ? 또는 #으로 시작하는 부분은 제외하세요.",
+  "Use an address that starts with https://. Without it, only servers on your own network are allowed.":
+    "https://로 시작하는 주소를 입력하세요. http://는 같은 네트워크에 있는 서버에만 사용할 수 있습니다.",
+  "Enter the base URL without repeated /chat/completions paths.":
+    "서버 주소에서 중복된 /chat/completions 경로를 삭제하세요.",
   "Key, only if your server needs one": "키(서버에서 요구하는 경우에만)",
   Connect: "연결",
   "This address isn’t encrypted. Fine at home, but others on a shared network could see what’s sent.":
@@ -253,6 +259,7 @@ const korean = {
     "ChatGPT 연결 프로그램이 온전하게 다운로드되지 않아 삭제했습니다. 다시 시도하세요.",
   "The ChatGPT connector couldn’t be downloaded. Check your internet connection.":
     "ChatGPT 연결 프로그램을 다운로드할 수 없습니다. 인터넷 연결을 확인하세요.",
+  "Unexpected sign-in location.": "로그인 주소가 예상한 주소와 다릅니다.",
   "Sign-in timed out. Try again.":
     "로그인 시간이 초과되었습니다. 다시 시도하세요.",
   "Sign-in was cancelled.": "로그인이 취소되었습니다.",
@@ -799,11 +806,42 @@ const korean = {
     "음성 인식을 시작하지 못했습니다. 다시 시도하거나 Opensky를 다시 여세요. 텍스트 입력은 계속 사용할 수 있습니다.",
   "Voice stopped unexpectedly. Try again.":
     "음성 인식이 예기치 않게 중단되었습니다. 다시 시도하세요.",
+  "Unknown connection.": "알 수 없는 연결 방식입니다.",
+  "Use a locally installed model.": "이 컴퓨터에 설치된 모델을 사용하세요.",
+  "Select a supported Gemini Live model.":
+    "Opensky에서 지원하는 Gemini Live 모델을 선택하세요.",
+  "Select an available ChatGPT vision model in Settings.":
+    "설정에서 화면을 볼 수 있는 ChatGPT 모델을 선택하세요.",
+  "Choose Vercel AI Gateway for this key.":
+    "이 키를 사용하려면 Vercel AI Gateway를 선택하세요.",
+  "Use a Vercel AI Gateway API key.":
+    "Vercel AI Gateway의 API 키를 사용하세요.",
+  "Choose OpenRouter for this key.":
+    "이 키를 사용하려면 OpenRouter를 선택하세요.",
+  "Choose OpenAI for this key.": "이 키를 사용하려면 OpenAI를 선택하세요.",
+  "Choose Google for this key.": "이 키를 사용하려면 Google을 선택하세요.",
+  "Use an OpenRouter key beginning with sk-or-.":
+    "sk-or-로 시작하는 OpenRouter API 키를 사용하세요.",
+  "Use a Gemini API key from Google AI Studio.":
+    "Google AI Studio에서 발급받은 Gemini API 키를 사용하세요.",
+  "Unlock the system key store or set both OPENSKY_CUSTOM_BASE_URL and OPENSKY_CUSTOM_API_KEY.":
+    "시스템 키 저장소의 잠금을 해제하거나 OPENSKY_CUSTOM_BASE_URL과 OPENSKY_CUSTOM_API_KEY 환경 변수를 모두 설정하세요.",
   "Choose TrustedRouter for this key.":
     "이 키를 사용하려면 TrustedRouter를 선택하세요.",
 
   "Try scroll, screenshot, open or label.":
     "scroll, screenshot, open 또는 label을 사용하세요.",
+  "Paused · You took control": "일시 정지 · 직접 조작하셨습니다.",
+  "Paused · The pointer moved off target":
+    "일시 정지 · 마우스 포인터가 대상에서 벗어났습니다.",
+  "Paused · Click the window you want to use, then try again.":
+    "일시 정지 · 사용할 창을 클릭한 후 다시 시도하세요.",
+  "Paused · Another action is pending.":
+    "일시 정지 · 다른 작업이 아직 끝나지 않았습니다.",
+  "Paused · That action had no visible effect.":
+    "일시 정지 · 작업 후 화면에 변화가 없었습니다.",
+  "Paused · Couldn’t confirm this button. No second click was sent.":
+    "일시 정지 · 버튼을 확인할 수 없어 다시 클릭하지 않았습니다.",
   "Paused · The target changed. Ask again.":
     "일시 중지 · 대상이 변경되었습니다. 다시 요청하세요.",
   "Paused. Ask to continue.": "일시 중지됨. 계속하려면 요청하세요.",
@@ -846,6 +884,11 @@ const korean = {
     "클릭과 입력을 사용하려면 손쉬운 사용 권한을 허용하세요.",
   "Standard apps only. Windows protects elevated windows.":
     "일반 앱만 제어할 수 있습니다. 관리자 권한으로 실행되는 창은 Windows가 보호합니다.",
+  "Microphone access is restricted by this Mac’s policy.":
+    "이 Mac의 정책에 따라 마이크 접근이 제한됩니다.",
+  "Turn on Opensky in System Settings → Privacy & Security → Microphone. Then quit and reopen Opensky.":
+    "시스템 설정 → 개인정보 보호 및 보안 → 마이크에서 Opensky를 켠 후 Opensky를 종료하고 다시 여세요.",
+  "Install python3 and recheck.": "python3를 설치한 후 다시 확인하세요.",
   "Use GNOME, Hyprland or an X11 session.":
     "GNOME, Hyprland 또는 X11 세션을 사용하세요.",
   "Choose a display and turn on “Allow Remote Interaction”.":
@@ -951,6 +994,18 @@ const korean = {
     "로컬 Whisper가 {seconds}초 안에 응답하지 않았습니다. 더 짧은 명령이나 더 작은 Whisper 모델을 사용하세요.",
   "The local model took more than {seconds} seconds to reply. Try a smaller model or a shorter request.":
     "로컬 모델이 {seconds}초 안에 응답하지 않았습니다. 더 작은 모델을 사용하거나 요청을 줄여 보세요.",
+  "Whisper has no speech model for this language. Type a command or choose another connection.":
+    "Whisper에 이 언어를 지원하는 음성 인식 모델이 없습니다. 명령을 직접 입력하거나 다른 연결 방식을 선택하세요.",
+  "Install a local vision model in Ollama.":
+    "Ollama에서 화면을 볼 수 있는 모델을 이 컴퓨터에 설치하세요.",
+  "Start Ollama to list installed models.":
+    "설치된 모델을 보려면 Ollama를 실행하세요.",
+  "Choose a locally installed Ollama model.":
+    "이 컴퓨터에 설치된 Ollama 모델을 선택하세요.",
+  "Ollama cloud models are disabled in local mode.":
+    "로컬 모드에서는 Ollama 클라우드 모델을 사용할 수 없습니다.",
+  "This Studio model can’t see the screen. For Qwen4, choose 10 GB Memory Saver or turn it off.":
+    "이 Studio 모델은 화면을 볼 수 없습니다. Qwen4를 사용한다면 Memory Saver를 10 GB로 설정하거나 끄세요.",
   "Choose an installed Ollama model with vision support.":
     "설치된 Ollama 모델 중 화면을 볼 수 있는 모델을 선택하세요.",
 };
