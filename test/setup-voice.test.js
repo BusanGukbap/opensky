@@ -19,6 +19,7 @@ function voiceSetup(platform = "win32") {
     isDestroyed: () => false,
     showInactive: () => events.push("show"),
     webContents: {
+      mainFrame: {},
       send(_, name, data) {
         if (name === "listen") trialId = data;
         events.push(name);
@@ -109,7 +110,12 @@ function voiceSetup(platform = "win32") {
     get trialId() {
       return trialId;
     },
-    stop: () => ipcMain.emit("stop", { sender: bar.webContents }),
+    stop: (...args) =>
+      ipcMain.emit(
+        "stop",
+        { sender: bar.webContents, senderFrame: bar.webContents.mainFrame },
+        ...args,
+      ),
   };
 }
 
@@ -174,6 +180,28 @@ test("a delayed trial microphone request cannot become a normal request or join 
   await retry;
   assert.equal(await page.microphone(trialId), undefined);
   assert.deepEqual(await page.microphone(page.trialId), local);
+});
+
+test("only a current Windows microphone denial sends setup to microphone settings", async () => {
+  const page = voiceSetup("win32");
+  const heard = [];
+  page.setup.send = (name, data) => heard.push([name, data]);
+  const start = page.invoke("listen");
+  page.loads[0].resolve();
+  await start;
+  const first = page.trialId;
+  page.stop("", first);
+  assert.deepEqual(heard.pop(), ["heard", { failed: true, reason: "" }]);
+
+  const retry = page.invoke("listen");
+  page.loads[1].resolve();
+  await retry;
+  page.stop("mic-denied", first);
+  assert.ok(page.setup.trial);
+  assert.deepEqual(heard, []);
+  page.stop("mic-denied", page.trialId);
+  assert.ok(!page.setup.trial);
+  assert.deepEqual(heard, [["heard", { failed: true, reason: "microphone" }]]);
 });
 
 test("a failed voice trial can be tried again", async () => {

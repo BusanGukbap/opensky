@@ -165,7 +165,7 @@ The order matters. Voice comes before the AI, because hearing it work is the mom
 | Step | What happens |
 | --- | --- |
 | Welcome | Shows three sample requests. Nothing is asked for, installed or sent |
-| Microphone | One button. A Mac asks for permission, Windows doesn’t |
+| Microphone | A Mac asks for permission. If Windows denies access, choose **Open Microphone Settings** or **Type instead** |
 | Try your voice | You say “Scroll down” and a list scrolls |
 | Your AI | [Four ways in](#your-ai), or **Decide later** |
 | Permissions | [On a Mac and on Linux](#permissions). Windows doesn’t need this step |

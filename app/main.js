@@ -3507,7 +3507,14 @@ ipcMain.on("resize", (event, width, height) => {
     return;
   position({ width, height });
 });
-ipcMain.on("stop", (event, reason) => {
+ipcMain.on("stop", (event, reason, trialId) => {
+  // The microphone request can finish after setup closes or starts a new trial.
+  if (trialId !== undefined) {
+    if (!fromBar(event) || !setup?.trial || trialId !== setup.trialId) return;
+    return setup.failedTrial(
+      windows && reason === "mic-denied" ? "microphone" : "",
+    );
+  }
   if (setup?.trial) return setup.failedTrial();
   if (event.sender === bar?.webContents && reason === "microphone")
     return stop("Voice stopped. Check your microphone and try again.");

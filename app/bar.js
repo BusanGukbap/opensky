@@ -388,9 +388,22 @@ async function startVoice(automatic, trialId) {
   if (v !== version || !session) return;
   voice = true;
   show("listening");
-  const mic = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  });
+  const audio = {
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+  };
+  let mic;
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio });
+  } catch (error) {
+    if (trialId === undefined || prefs?.platform !== "win32") throw error;
+    if (v !== version) return;
+    // A missing or busy microphone won't be fixed by changing permissions.
+    const reason = error?.name === "NotAllowedError" ? "mic-denied" : "";
+    sky.send("stop", reason, trialId);
+    return;
+  }
   if (v !== version) {
     mic.getTracks().forEach((t) => t.stop());
     return;

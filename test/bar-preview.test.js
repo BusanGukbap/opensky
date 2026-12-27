@@ -695,6 +695,28 @@ test("only the current voice startup error reaches the bar after reset", async (
   }
 });
 
+test("a denied microphone belongs to the voice trial that requested it", async () => {
+  for (const name of ["NotAllowedError", "NotFoundError", "cancelled"]) {
+    const mic = Promise.withResolvers();
+    const { sent, ui } = loadBar({
+      platform: "win32",
+      getUserMedia: () => mic.promise,
+    });
+    await ui("listen", 42);
+    await new Promise(setImmediate);
+    if (name === "cancelled") await ui("reset");
+    mic.reject(
+      new DOMException(
+        "Unavailable",
+        name === "cancelled" ? "NotAllowedError" : name,
+      ),
+    );
+    await new Promise(setImmediate);
+    const reason = name === "NotAllowedError" ? "mic-denied" : "";
+    assert.deepEqual(sent, name === "cancelled" ? [] : [["stop", reason, 42]]);
+  }
+});
+
 test("the bar keeps setup's trial number with the microphone request", async () => {
   const requests = [];
   const { ui } = loadBar({
